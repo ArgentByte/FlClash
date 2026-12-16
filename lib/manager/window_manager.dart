@@ -530,6 +530,7 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
                       },
                       icon: AnimatedGlyph(
                         glyph: AppGlyphs.sidebar(sidebarExpanded ? 1 : 0),
+                        filled: sidebarExpanded,
                       ),
                     ),
                   ),
