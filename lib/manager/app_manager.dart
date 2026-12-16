@@ -190,7 +190,7 @@ class _Sidebar extends ConsumerWidget {
       selectedIndex: currentIndex,
       expanded: canExpand && sidebarExpanded,
       onSelected: onSelected,
-      onToggle: canExpand
+      onToggle: canExpand && system.isMacOS
           ? () {
               ref
                   .read(appSettingProvider.notifier)
@@ -268,7 +268,7 @@ class AppSidebarContainer extends ConsumerWidget {
     final currentIndex = navigationState.currentIndex;
     final backdropOpacity = ref.watch(windowBlurProvider);
     final page = SurfaceLevel.page.colorOf(context.colorScheme);
-    final chrome = context.colorScheme.chromeSurface;
+    final chrome = page;
     void onSelected(int index) {
       _handleToPage(ref, navigationItems[index].label);
     }
@@ -285,7 +285,8 @@ class AppSidebarContainer extends ConsumerWidget {
               color: backdropOpacity != null
                   ? chrome.withValues(alpha: backdropOpacity)
                   : chrome,
-              shape: BorderDirectional(end: Divider.createBorderSide(context)),
+              // 去掉侧边栏与内容区的竖分割线
+              // shape: BorderDirectional(end: Divider.createBorderSide(context)),
               child: _SidePaddingRemoved(
                 left: !isLtr,
                 right: isLtr,

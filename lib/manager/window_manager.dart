@@ -491,6 +491,13 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
     final backdropOpacity = ref.watch(isMobileViewProvider)
         ? null
         : ref.watch(windowBlurProvider);
+    final viewMode = ref.watch(
+      navigationStateProvider.select((state) => state.viewMode),
+    );
+    final canExpand = canExpandSidebar(viewMode);
+    final sidebarExpanded = ref.watch(
+      appSettingProvider.select((state) => state.sidebarExpanded),
+    );
     return WindowHeaderBar(
       height: kHeaderHeight,
       backdropOpacity: backdropOpacity,
@@ -498,6 +505,50 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
       onActionsWidthChanged: desktopWindow.setCaptionButtonsWidth,
       // rust_api answers title-bar double clicks on macOS by the system setting.
       onDoubleTap: system.isMacOS ? null : caption.toggleMaximized,
+      leading: !system.isMacOS
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (canExpand)
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: IconButton(
+                      style: const ButtonStyle(
+                        shape: AppShape.circle,
+                        minimumSize: Size.zero,
+                        maximumSize: Size.infinite,
+                        iconSize: pinIconSize,
+                      ),
+                      onPressed: () {
+                        ref
+                            .read(appSettingProvider.notifier)
+                            .update(
+                              (state) => state.copyWith(
+                                sidebarExpanded: !state.sidebarExpanded,
+                              ),
+                            );
+                      },
+                      icon: AnimatedGlyph(
+                        glyph: AppGlyphs.sidebar(sidebarExpanded ? 1 : 0),
+                      ),
+                    ),
+                  ),
+                IgnorePointer(
+                  child: Padding(
+                    padding: EdgeInsets.only(left: canExpand ? 6 : 10),
+                    child: Text(
+                      appName,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: context.colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          : null,
       title: system.isMacOS ? const Text(appName) : null,
       actions: system.isMacOS
           ? null
@@ -522,6 +573,7 @@ class WindowHeaderBar extends StatelessWidget {
     this.onActionsWidthChanged,
     this.onDoubleTap,
     this.backdropOpacity,
+    this.leading,
     this.title,
     this.actions,
   });
@@ -531,6 +583,7 @@ class WindowHeaderBar extends StatelessWidget {
   final ValueChanged<double>? onActionsWidthChanged;
   final VoidCallback? onDoubleTap;
   final double? backdropOpacity;
+  final Widget? leading;
   final Widget? title;
   final Widget? actions;
 
@@ -538,9 +591,11 @@ class WindowHeaderBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final backdropOpacity = this.backdropOpacity;
+    final pageColor = SurfaceLevel.page.colorOf(colorScheme);
     return Surface(
       color: backdropOpacity != null ? Colors.transparent : colorScheme.surface,
-      shape: Border(bottom: Divider.createBorderSide(context)),
+      // 去掉标题栏下方横分割线
+      // shape: Border(bottom: Divider.createBorderSide(context)),
       child: SizedBox(
         height: height,
         child: Stack(
@@ -554,13 +609,18 @@ class WindowHeaderBar extends StatelessWidget {
                 onDoubleTap: onDoubleTap,
                 child: ColoredBox(
                   color: backdropOpacity != null
-                      ? colorScheme.chromeSurface.withValues(
-                          alpha: backdropOpacity,
-                        )
-                      : colorScheme.chromeSurface,
+                      ? pageColor.withValues(alpha: backdropOpacity)
+                      : pageColor,
                 ),
               ),
             ),
+            if (leading != null)
+              PositionedDirectional(
+                top: 0,
+                bottom: 0,
+                start: 4,
+                child: leading!,
+              ),
             if (title != null)
               Positioned.fill(
                 child: IgnorePointer(child: Center(child: title)),
