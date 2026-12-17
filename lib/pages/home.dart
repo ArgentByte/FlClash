@@ -78,8 +78,14 @@ class _HomeShell extends ConsumerWidget {
     final floating = ref.watch(
       appSettingProvider.select((state) => state.floatingNavigationBar),
     );
+    final backdropOpacity = ref.watch(isMobileViewProvider)
+        ? null
+        : ref.watch(windowBlurProvider);
+    final pageColor = SurfaceLevel.page.colorOf(context.colorScheme);
     return Surface(
-      color: SurfaceLevel.page.colorOf(context.colorScheme),
+      color: backdropOpacity != null
+          ? pageColor.withValues(alpha: backdropOpacity)
+          : pageColor,
       child: Column(
         children: [
           Expanded(
@@ -232,19 +238,32 @@ class _NavigationPageState extends ConsumerState<_NavigationPage> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final backdropOpacity = ref.watch(isMobileViewProvider)
+        ? null
+        : ref.watch(windowBlurProvider);
     // The global key lives here, not on the view: the same view also opens as
     // a pushed page, which may overlap a pop of itself.
     final scopedView = PageFocusScope(
       child: KeyedSubtree(key: GlobalObjectKey(item.label), child: widget.view),
     );
+    final Widget rootChild;
+    if (backdropOpacity != null) {
+      final theme = Theme.of(context);
+      rootChild = Theme(
+        data: theme.copyWith(scaffoldBackgroundColor: Colors.transparent),
+        child: scopedView,
+      );
+    } else {
+      rootChild = scopedView;
+    }
     final keptView = KeepScope(
       key: ValueKey(item.label),
       child: _usesRootNavigator(ref, item.label)
-          ? scopedView
+          ? rootChild
           : Navigator(
               key: ValueKey('${item.label.name}_navigator'),
               observers: [_observer],
-              pages: [RootPage(child: scopedView)],
+              pages: [RootPage(child: rootChild)],
               onDidRemovePage: (_) {},
             ),
     );

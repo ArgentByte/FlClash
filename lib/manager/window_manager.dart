@@ -599,7 +599,7 @@ class WindowHeaderBar extends StatelessWidget {
     final backdropOpacity = this.backdropOpacity;
     final pageColor = SurfaceLevel.page.colorOf(colorScheme);
     return Surface(
-      color: backdropOpacity != null ? Colors.transparent : colorScheme.surface,
+      color: backdropOpacity != null ? Colors.transparent : pageColor,
       child: SizedBox(
         height: height,
         child: Stack(
