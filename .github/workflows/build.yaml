@@ -1,11 +1,20 @@
 name: build
-run-name: ${{ github.ref_type == 'tag' && format('release {0}', github.ref_name) || '' }}
+run-name: ${{ github.ref_type == 'tag' && format('release {0}', github.ref_name) || (github.event_name == 'workflow_dispatch' && format('manual {0}', inputs.target) || '') }}
 
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Build target for manual run'
+        type: choice
+        default: windows-amd64
+        options:
+          - windows-amd64
+          - windows-all
+          - checks
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -32,7 +41,7 @@ jobs:
     name: Dart
     # A private copy pays for its Actions minutes, so it runs the checks only when
     # started by hand.
-    if: &checks github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: &checks (github.event_name == 'workflow_dispatch' && inputs.target == 'checks') || (github.event_name != 'workflow_dispatch' && !github.event.repository.private)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -101,7 +110,7 @@ jobs:
 
   desktop:
     name: Desktop ${{ matrix.platform }}
-    if: (github.event_name == 'workflow_dispatch' || !github.event.repository.private) && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'checks'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -365,6 +374,72 @@ jobs:
 
       - name: Run Windows service tests
         run: cargo test --manifest-path services/helper/Cargo.toml --features windows-service -- --include-ignored
+
+  package-windows:
+    name: Package Windows ${{ matrix.arch }}
+    if: github.event_name == 'workflow_dispatch' && (inputs.target == 'windows-amd64' || inputs.target == 'windows-all')
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.target == 'windows-all' && '[{"os":"windows-2022","arch":"amd64"},{"os":"windows-11-arm","arch":"arm64"}]' || '[{"os":"windows-2022","arch":"amd64"}]') }}
+    steps:
+      - name: Setup rust
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://win.rustup.rs/aarch64" -OutFile rustup-init.exe
+          .\rustup-init.exe -y --default-toolchain stable
+          $cargoPath = "$env:USERPROFILE\.cargo\bin"
+          Add-Content $env:GITHUB_PATH $cargoPath
+
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Enable git long paths (Windows)
+        run: git config --global core.longpaths true
+
+      - *install-nasm
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: master
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: ${{ env.BRANCH_CACHE }}
+
+      - *setup-go
+
+      - name: Setup llvm-mingw
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          $name = "llvm-mingw-$env:LLVM_MINGW_VERSION-ucrt-aarch64"
+          $zip = "$env:RUNNER_TEMP\$name.zip"
+          Invoke-WebRequest -Uri "https://github.com/mstorsjo/llvm-mingw/releases/download/$env:LLVM_MINGW_VERSION/$name.zip" -OutFile $zip
+          if ((Get-FileHash -Algorithm SHA256 $zip).Hash -ne $env:LLVM_MINGW_SHA256) { throw "$name.zip does not match LLVM_MINGW_SHA256" }
+          tar -xf $zip -C $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH "$env:RUNNER_TEMP\$name\bin"
+          Add-Content $env:GITHUB_PATH 'C:\Program Files\LLVM\bin'
+
+      - name: Get Flutter Dependency
+        run: |
+          flutter --version
+          flutter pub get
+
+      - *fetch-ca
+
+      - name: Package
+        run: dart tool/package.dart windows --env stable -v
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifact-windows-${{ matrix.arch }}
+          path: ./dist
+          overwrite: true
 
   version:
     name: Version

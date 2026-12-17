@@ -498,6 +498,9 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
     final sidebarExpanded = ref.watch(
       appSettingProvider.select((state) => state.sidebarExpanded),
     );
+    final titleStyle = AppTextStyle.callout
+        .of(context, emphasized: true)
+        .copyWith(color: context.colorScheme.onSurface);
     return WindowHeaderBar(
       height: kHeaderHeight,
       backdropOpacity: backdropOpacity,
@@ -509,15 +512,27 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
           ? Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                IgnorePointer(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 14, right: 8),
+                    child: Text(appName, style: titleStyle),
+                  ),
+                ),
                 if (canExpand)
-                  AspectRatio(
-                    aspectRatio: 1,
+                  SizedBox(
+                    width: 34,
+                    height: 34,
                     child: IconButton(
+                      tooltip: sidebarExpanded
+                          ? UiLocalizations.of(context).showLess
+                          : UiLocalizations.of(context).showMore,
                       style: const ButtonStyle(
                         shape: AppShape.circle,
+                        padding: EdgeInsets.zero,
                         minimumSize: Size.zero,
                         maximumSize: Size.infinite,
-                        iconSize: pinIconSize,
+                        iconSize: 20,
+                        tapTargetSize: TapTargetSize.shrinkWrap,
                       ),
                       onPressed: () {
                         ref
@@ -528,25 +543,15 @@ class _WindowHeaderState extends ConsumerState<WindowHeader> {
                               ),
                             );
                       },
-                      icon: AnimatedGlyph(
-                        glyph: AppGlyphs.sidebar(sidebarExpanded ? 1 : 0),
-                        filled: sidebarExpanded,
+                      icon: TweenAnimationBuilder<double>(
+                        tween: Tween(end: sidebarExpanded ? 1.0 : 0.0),
+                        duration: const Duration(milliseconds: 250),
+                        curve: Easing.standard,
+                        builder: (context, progress, _) =>
+                            GlyphIcon(AppGlyphs.sidebar(progress)),
                       ),
                     ),
                   ),
-                IgnorePointer(
-                  child: Padding(
-                    padding: EdgeInsets.only(left: canExpand ? 6 : 10),
-                    child: Text(
-                      appName,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: context.colorScheme.onSurface,
-                      ),
-                    ),
-                  ),
-                ),
               ],
             )
           : null,
@@ -595,8 +600,6 @@ class WindowHeaderBar extends StatelessWidget {
     final pageColor = SurfaceLevel.page.colorOf(colorScheme);
     return Surface(
       color: backdropOpacity != null ? Colors.transparent : colorScheme.surface,
-      // 去掉标题栏下方横分割线
-      // shape: Border(bottom: Divider.createBorderSide(context)),
       child: SizedBox(
         height: height,
         child: Stack(
@@ -619,8 +622,8 @@ class WindowHeaderBar extends StatelessWidget {
               PositionedDirectional(
                 top: 0,
                 bottom: 0,
-                start: 4,
-                child: leading!,
+                start: 0,
+                child: Center(child: leading!),
               ),
             if (title != null)
               Positioned.fill(

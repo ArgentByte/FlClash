@@ -10,6 +10,7 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/ui.dart';
 import 'package:fl_clash/widgets/icon.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show BoxParentData, RenderShiftedBox;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -182,7 +183,7 @@ class _Sidebar extends ConsumerWidget {
       appSettingProvider.select((state) => state.sidebarExpanded),
     );
     final version = ref.watch(versionProvider);
-    return NavigationSidebar(
+    final sidebar = NavigationSidebar(
       destinations: [
         for (final item in items)
           SidebarDestination(glyph: item.glyph, label: item.label.label),
@@ -190,7 +191,7 @@ class _Sidebar extends ConsumerWidget {
       selectedIndex: currentIndex,
       expanded: canExpand && sidebarExpanded,
       onSelected: onSelected,
-      onToggle: canExpand && system.isMacOS
+      onToggle: canExpand
           ? () {
               ref
                   .read(appSettingProvider.notifier)
@@ -204,6 +205,66 @@ class _Sidebar extends ConsumerWidget {
         isMacOS: system.isMacOS,
         version: version,
       ),
+    );
+    if (system.isMacOS) {
+      return sidebar;
+    }
+    final fontSize = AppTextStyle.subheadline.size;
+    final topCrop =
+        52.0 + MediaQuery.textScalerOf(context).scale(fontSize) - fontSize;
+    return ClipRect(child: _TopCrop(crop: topCrop, child: sidebar));
+  }
+}
+
+class _TopCrop extends SingleChildRenderObjectWidget {
+  const _TopCrop({required this.crop, required super.child});
+
+  final double crop;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return _RenderTopCrop(crop);
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTopCrop renderObject) {
+    renderObject.updateCrop(crop);
+  }
+}
+
+class _RenderTopCrop extends RenderShiftedBox {
+  _RenderTopCrop(this._crop) : super(null);
+
+  double _crop;
+
+  void updateCrop(double value) {
+    if (_crop == value) {
+      return;
+    }
+    _crop = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final childConstraints = constraints.hasBoundedHeight
+        ? BoxConstraints(
+            minWidth: constraints.minWidth,
+            maxWidth: constraints.maxWidth,
+            minHeight: constraints.minHeight + _crop,
+            maxHeight: constraints.maxHeight + _crop,
+          )
+        : constraints;
+    child.layout(childConstraints, parentUsesSize: true);
+    (child.parentData! as BoxParentData).offset = Offset(0, -_crop);
+    final rawHeight = child.size.height - _crop;
+    size = constraints.constrain(
+      Size(child.size.width, rawHeight > 0 ? rawHeight : 0.0),
     );
   }
 }
@@ -285,8 +346,6 @@ class AppSidebarContainer extends ConsumerWidget {
               color: backdropOpacity != null
                   ? chrome.withValues(alpha: backdropOpacity)
                   : chrome,
-              // 去掉侧边栏与内容区的竖分割线
-              // shape: BorderDirectional(end: Divider.createBorderSide(context)),
               child: _SidePaddingRemoved(
                 left: !isLtr,
                 right: isLtr,
